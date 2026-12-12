@@ -33,6 +33,11 @@
     <h2>제외 조건</h2>
     <label class="chk"><input type="checkbox" id="xWin1" checked> 과거 1등 당첨번호 6개와 똑같은 조합</label>
     <label class="chk"><input type="checkbox" id="xWin2" checked> 과거 2등 조합 (1등 번호 5개 + 보너스 번호)</label>
+    <div class="row" style="margin:6px 0 0"><span class="muted">1등 번호와 겹침 비교 범위</span>
+      <select id="hitRange" style="width:auto"><option value="1" selected>직전 1회</option><option value="5">최근 5회</option><option value="10">최근 10회</option><option value="52">최근 52회(1년)</option><option value="0">전체 회차</option></select></div>
+    <label class="chk"><input type="checkbox" id="xHit5" checked> └ 1등 번호 중 5개가 같은 조합</label>
+    <label class="chk"><input type="checkbox" id="xHit4" checked> └ 1등 번호 중 4개가 같은 조합</label>
+    <label class="chk"><input type="checkbox" id="xHit3" checked> └ 1등 번호 중 3개가 같은 조합</label>
     <label class="chk"><input type="checkbox" id="xSlip" checked> 용지 몰아찍기: 6칸이 상하좌우로 모두 붙은 덩어리 (예: 1·2·3·8·9·10, 1·8·15·22·29·36)</label>
     <label class="chk"><input type="checkbox" id="xSlipDiag"> └ 대각선으로 붙은 것도 몰아찍기로 보기 (예: 1·9·10·18·19·27)</label>
     <label class="chk"><input type="checkbox" id="xConsec" checked> 올연번 (예: 2·3·4·5·6·7)</label>
@@ -91,18 +96,33 @@
 <script src="lotto-data.js"></script>
 <script>
 const $ = id => document.getElementById(id);
-const KEYS = ['xWin1','xWin2','xSlip','xSlipDiag','xConsec','xRun5','xRun4','xRun3','xAP','xMult','xAllEven','xAllOdd','xOdd1','xEven1'];
+const KEYS = ['xWin1','xWin2','xHit5','xHit4','xHit3','xSlip','xSlipDiag','xConsec','xRun5','xRun4','xRun3','xAP','xMult','xAllEven','xAllOdd','xOdd1','xEven1'];
 const HKEY = 'lotto-history';
 
 // 저장된 제외 설정 복원
-try { const s = JSON.parse(localStorage.getItem('lotto-opts')); if (s) KEYS.forEach(k => { if (k in s) $(k).checked = s[k]; }); } catch {}
-const opts = () => Object.fromEntries(KEYS.map(k => [k, $(k).checked]));
+try { const s = JSON.parse(localStorage.getItem('lotto-opts')); if (s) { KEYS.forEach(k => { if (k in s) $(k).checked = s[k]; }); if (s.hitRange != null) $('hitRange').value = s.hitRange; } } catch {}
+const opts = () => ({ ...Object.fromEntries(KEYS.map(k => [k, $(k).checked])), hitRange: $('hitRange').value });
 
 // 과거 당첨: 기본 자료 + 이 기기에서 직접 추가한 회차
 const EKEY = 'lotto-extra';
 const extra = () => JSON.parse(localStorage.getItem(EKEY) || '[]');
 const key6 = a => a.reduce((k, x) => k * 46 + x, 0); // 오름차순 6개 → 고유 숫자
-let WIN1, WIN2, DRAWS;
+let WIN1, WIN2, DRAWS, HIT = {}, hitFor = null;
+// 6개 중 k개를 고르는 자리 목록
+const PICK = {};
+for (const k of [3, 4, 5]) { PICK[k] = []; (function f(st, cur) { if (cur.length === k) return PICK[k].push([...cur]); for (let i = st; i < 6; i++) { cur.push(i); f(i + 1, cur); cur.pop(); } })(0, []); }
+// 비교 범위의 1등 번호에서 k개짜리 부분집합을 모아 둔다
+function buildHit(range) {
+  const D = +range ? DRAWS.slice(-range) : DRAWS;
+  for (const k of [3, 4, 5]) { HIT[k] = new Set(); for (const r of D) { const n = r.slice(1, 7); for (const p of PICK[k]) HIT[k].add(key6(p.map(i => n[i]))); } }
+  hitFor = range + ':' + DRAWS.length;
+}
+function hitCount(nums, o) { // 겹치는 개수 중 가장 큰 것 (체크된 것만)
+  if (hitFor !== o.hitRange + ':' + DRAWS.length) buildHit(o.hitRange);
+  for (const k of [5, 4, 3]) if (o['xHit' + k]) { const H = HIT[k];
+    for (const p of PICK[k]) { let key = 0; for (let j = 0; j < k; j++) key = key * 46 + nums[p[j]]; if (H.has(key)) return k; } }
+  return 0;
+}
 function loadDraws() {
   const m = new Map(); [...LOTTO_DRAWS, ...extra()].forEach(r => m.set(r[0], r));
   DRAWS = [...m.values()].sort((a, b) => a[0] - b[0]);
@@ -147,6 +167,7 @@ function reason(nums, o) {
   if (max >= 3 && max <= 5 && o['xRun' + max]) return max + '연번';
   if (o.xAP && ap) return '같은 간격';
   if (o.xSlip && slipCluster(nums, o.xSlipDiag)) return '용지 몰아찍기';
+  if (o.xHit3 || o.xHit4 || o.xHit5) { const h = hitCount(nums, o); if (h) return '1등 번호 ' + h + '개 같음'; }
   if (o.xMult) for (let k = 3; k <= 7; k++) if (nums.every(x => x % k === 0)) return k + '의 배수';
   return null;
 }
@@ -161,7 +182,7 @@ function draw() {
   for (let i = 0; i < 6; i++) { const j = i + rand(45 - i); [pool[i], pool[j]] = [pool[j], pool[i]]; }
   return pool.slice(0, 6).sort((a, b) => a - b);
 }
-function pick(o) { let s; do s = draw(); while (reason(s, o)); return s; }
+function pick(o) { for (let t = 0; t < 300000; t++) { const s = draw(); if (!reason(s, o)) return s; } return null; } // 남는 조합이 거의 없으면 포기
 
 const cls = x => 'ball b' + Math.min(5, Math.ceil(x / 10));
 const balls = s => `<span class="balls">${s.map(x => `<span class="${cls(x)}">${x}</span>`).join('')}</span>`;
@@ -171,7 +192,8 @@ let last = [];
 $('go').onclick = () => {
   const o = opts(); localStorage.setItem('lotto-opts', JSON.stringify(o));
   const seen = new Set(); last = [];
-  while (last.length < +$('n').value) { const s = pick(o), k = s.join(','); if (!seen.has(k)) { seen.add(k); last.push(s); } }
+  for (let t = 0; last.length < +$('n').value && t < 1000; t++) { const s = pick(o); if (!s) break; const k = s.join(','); if (!seen.has(k)) { seen.add(k); last.push(s); } }
+  if (!last.length) return toast('조건에 맞는 조합이 없습니다. 제외 조건을 줄여 주세요');
   $('games').innerHTML = last.map((s, i) => `<div class="game"><span class="no">${'ABCDEFGHIJKLMNOPQRST'[i]}</span>${balls(s)}<span class="tag">${tag(s)}</span></div>`).join('');
   $('out').hidden = false;
 };
@@ -189,6 +211,7 @@ function renderHist() {
 }
 function toast(m) { const t = $('toast'); t.textContent = m; t.hidden = false; clearTimeout(t._t); t._t = setTimeout(() => t.hidden = true, 1500); }
 
+function recalc() { $('stat').innerHTML = '<tr><td class="muted">계산 중… (몇 초 걸립니다)</td></tr>'; setTimeout(stats, 50); }
 // 전체 8,145,060 조합을 직접 세어 통계 표시
 function stats() {
   const o = opts(), c = {}; let tot = 0, keep = 0;
@@ -202,15 +225,15 @@ function stats() {
     Object.entries(c).map(([k, v]) => `<tr><td>− ${k}</td><td>${f(v)}</td></tr>`).join('') +
     `<tr><td><b>남는 조합</b></td><td><b>${f(keep)}</b> (${(keep / tot * 100).toFixed(1)}%)</td></tr>`;
 }
-KEYS.forEach(k => $(k).addEventListener('change', () => { localStorage.setItem('lotto-opts', JSON.stringify(opts())); setTimeout(stats); }));
+[...KEYS, 'hitRange'].forEach(k => $(k).addEventListener('change', () => { localStorage.setItem('lotto-opts', JSON.stringify(opts())); recalc(); }));
 $('addBtn').onclick = () => {
   const no = +$('addNo').value, v = $('addNums').value.split(/[^0-9]+/).filter(Boolean).map(Number);
   const n = v.slice(0, 6).sort((a, b) => a - b);
   if (!no || v.length !== 7 || new Set(v).size !== 7 || v.some(x => x < 1 || x > 45)) return toast('회차와 서로 다른 번호 7개(1~45)를 넣어 주세요');
   const e = extra().filter(r => r[0] !== no); e.push([no, ...n, v[6]]); localStorage.setItem(EKEY, JSON.stringify(e));
-  $('addNo').value = $('addNums').value = ''; loadDraws(); setTimeout(stats); toast(no + '회 추가됨');
+  $('addNo').value = $('addNums').value = ''; loadDraws(); recalc(); toast(no + '회 추가됨');
 };
-loadDraws(); renderHist(); setTimeout(stats);
+loadDraws(); renderHist(); recalc();
 </script>
 </body>
 </html>
