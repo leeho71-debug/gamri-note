@@ -19,6 +19,7 @@
   .game .tag { flex-basis: 100%; padding-left: 32px; font-size: 12px; color: var(--sub); white-space: nowrap; }
   .chk { display: flex; gap: 10px; align-items: center; padding: 8px 0; color: var(--text); font-size: 15px; margin: 0; }
   .chk input { width: 20px; height: 20px; flex: none; }
+  #lastDraw .ball { width: 31px; height: 31px; font-size: 13px; } #lastDraw .game { flex-wrap: nowrap; gap: 5px; }
   .stat td { padding: 4px 8px; } .stat td:last-child { text-align: right; font-variant-numeric: tabular-nums; }
 </style>
 </head>
@@ -30,6 +31,8 @@
 <main>
   <div class="card">
     <h2>제외 조건</h2>
+    <label class="chk"><input type="checkbox" id="xWin1" checked> 과거 1등 당첨번호 6개와 똑같은 조합</label>
+    <label class="chk"><input type="checkbox" id="xWin2" checked> 과거 2등 조합 (1등 번호 5개 + 보너스 번호)</label>
     <label class="chk"><input type="checkbox" id="xConsec" checked> 올연번 (예: 2·3·4·5·6·7)</label>
     <label class="chk"><input type="checkbox" id="xRun5" checked> 5연번 포함 (예: 21·22·23·24·25)</label>
     <label class="chk"><input type="checkbox" id="xRun4" checked> 4연번 포함 (예: 21·22·23·24)</label>
@@ -66,22 +69,55 @@
   </div>
 
   <div class="card">
+    <h2>과거 당첨번호</h2>
+    <div id="lastDraw"></div>
+    <details style="margin-top:8px"><summary class="muted">새 회차 직접 추가 (매주 토요일 추첨 후)</summary>
+      <div class="row" style="margin-top:8px">
+        <input id="addNo" type="number" inputmode="numeric" placeholder="회차" style="width:80px">
+        <input id="addNums" inputmode="numeric" placeholder="번호 6개 + 보너스 (예: 3 11 20 27 35 41 7)" class="grow" style="width:auto">
+        <button class="btn sm" id="addBtn">추가</button>
+      </div>
+    </details>
+  </div>
+
+  <div class="card">
     <div class="row"><h2 class="grow" style="margin:0">저장 기록</h2><button class="btn sm danger" id="clear">전체 삭제</button></div>
     <div id="hist" class="muted">없음</div>
   </div>
 </main>
 <div id="toast" hidden></div>
+<script src="lotto-data.js"></script>
 <script>
 const $ = id => document.getElementById(id);
-const KEYS = ['xConsec','xRun5','xRun4','xRun3','xAP','xMult','xAllEven','xAllOdd','xOdd1','xEven1'];
+const KEYS = ['xWin1','xWin2','xConsec','xRun5','xRun4','xRun3','xAP','xMult','xAllEven','xAllOdd','xOdd1','xEven1'];
 const HKEY = 'lotto-history';
 
 // 저장된 제외 설정 복원
 try { const s = JSON.parse(localStorage.getItem('lotto-opts')); if (s) KEYS.forEach(k => { if (k in s) $(k).checked = s[k]; }); } catch {}
 const opts = () => Object.fromEntries(KEYS.map(k => [k, $(k).checked]));
 
+// 과거 당첨: 기본 자료 + 이 기기에서 직접 추가한 회차
+const EKEY = 'lotto-extra';
+const extra = () => JSON.parse(localStorage.getItem(EKEY) || '[]');
+const key6 = a => a.reduce((k, x) => k * 46 + x, 0); // 오름차순 6개 → 고유 숫자
+let WIN1, WIN2, DRAWS;
+function loadDraws() {
+  const m = new Map(); [...LOTTO_DRAWS, ...extra()].forEach(r => m.set(r[0], r));
+  DRAWS = [...m.values()].sort((a, b) => a[0] - b[0]);
+  WIN1 = new Set(); WIN2 = new Set();
+  for (const r of DRAWS) {
+    const n = r.slice(1, 7), b = r[7];
+    WIN1.add(key6(n));
+    for (let i = 0; i < 6; i++) WIN2.add(key6([...n.slice(0, i), ...n.slice(i + 1), b].sort((x, y) => x - y)));
+  }
+  const L = DRAWS[DRAWS.length - 1];
+  $('lastDraw').innerHTML = `<p class="muted" style="margin:0 0 6px">1회 ~ ${L[0]}회 (${DRAWS.length}회차) 반영 · 최근 회차</p>` +
+    DRAWS.slice(-3).reverse().map(r => `<div class="game"><span class="muted" style="width:52px">${r[0]}회</span>${balls(r.slice(1, 7))}<span class="muted">+</span><span class="balls"><span class="${cls(r[7])}">${r[7]}</span></span></div>`).join('');
+}
+
 // 제외 사유 (없으면 null). nums는 오름차순 6개
 function reason(nums, o) {
+  if (o.xWin1 || o.xWin2) { const k = key6(nums); if (o.xWin1 && WIN1.has(k)) return '과거 1등'; if (o.xWin2 && WIN2.has(k)) return '과거 2등'; }
   const odd = nums.filter(x => x % 2).length;
   if (o.xAllEven && odd === 0) return '올짝수';
   if (o.xAllOdd && odd === 6) return '올홀수';
@@ -150,7 +186,14 @@ function stats() {
     `<tr><td><b>남는 조합</b></td><td><b>${f(keep)}</b> (${(keep / tot * 100).toFixed(1)}%)</td></tr>`;
 }
 KEYS.forEach(k => $(k).addEventListener('change', () => { localStorage.setItem('lotto-opts', JSON.stringify(opts())); setTimeout(stats); }));
-renderHist(); setTimeout(stats);
+$('addBtn').onclick = () => {
+  const no = +$('addNo').value, v = $('addNums').value.split(/[^0-9]+/).filter(Boolean).map(Number);
+  const n = v.slice(0, 6).sort((a, b) => a - b);
+  if (!no || v.length !== 7 || new Set(v).size !== 7 || v.some(x => x < 1 || x > 45)) return toast('회차와 서로 다른 번호 7개(1~45)를 넣어 주세요');
+  const e = extra().filter(r => r[0] !== no); e.push([no, ...n, v[6]]); localStorage.setItem(EKEY, JSON.stringify(e));
+  $('addNo').value = $('addNums').value = ''; loadDraws(); setTimeout(stats); toast(no + '회 추가됨');
+};
+loadDraws(); renderHist(); setTimeout(stats);
 </script>
 </body>
 </html>
