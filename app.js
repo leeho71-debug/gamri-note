@@ -189,6 +189,7 @@ async function homeView(tab = 'active') {
       <a class="tile" href="#law"><span class="ic">⚖️</span>법규 빠른 찾기</a>
       <a class="tile" href="#review"><span class="ic">📋</span>검토의견 체크리스트</a>
       <a class="tile" href="#settings"><span class="ic">💾</span>백업 · 설정</a>
+      <a class="tile" href="lotto.html"><span class="ic">🎱</span>로또 번호 추출</a>
     </div>`;
   $$('.tabs button').forEach(b => b.onclick = () => homeView(b.dataset.t));
   $$('.item', view).forEach(i => i.onclick = () => go('p/' + i.dataset.id));

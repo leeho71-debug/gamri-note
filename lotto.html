@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1f4e79">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="styles.css">
+<title>로또 번호 추출</title>
+<style>
+  .balls { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  .ball { width: 38px; height: 38px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
+    font-weight: 700; font-size: 15px; color: #fff; text-shadow: 0 1px 1px rgba(0,0,0,.35); }
+  .b1 { background: #f2b600; } .b2 { background: #3b82c4; } .b3 { background: #d9483b; } .b4 { background: #7a7a7a; } .b5 { background: #3c9a4a; }
+  .game { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; padding: 10px 2px; border-bottom: 1px solid var(--line); }
+  .game:last-child { border-bottom: 0; }
+  .game .no { width: 22px; color: var(--sub); font-weight: 700; }
+  .game .balls { flex-wrap: nowrap; }
+  .game .tag { flex-basis: 100%; padding-left: 32px; font-size: 12px; color: var(--sub); white-space: nowrap; }
+  .chk { display: flex; gap: 10px; align-items: center; padding: 8px 0; color: var(--text); font-size: 15px; margin: 0; }
+  .chk input { width: 20px; height: 20px; flex: none; }
+  .stat td { padding: 4px 8px; } .stat td:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body>
+<header id="bar">
+  <a class="icon" href="./" aria-label="감리노트로" style="color:#fff;text-decoration:none;display:inline-flex;align-items:center;justify-content:center">‹</a>
+  <h1>로또 번호 추출 (1~45, 6개)</h1>
+</header>
+<main>
+  <div class="card">
+    <h2>제외 조건</h2>
+    <label class="chk"><input type="checkbox" id="xConsec" checked> 올연번 (예: 2·3·4·5·6·7)</label>
+    <label class="chk"><input type="checkbox" id="xAP" checked> 같은 간격 배열 (예: 3·6·9·12·15·18, 5·10·15·20·25·30)</label>
+    <label class="chk"><input type="checkbox" id="xMult" checked> 6개 모두 같은 수의 배수 (3·4·5·6·7의 배수)</label>
+    <label class="chk"><input type="checkbox" id="xAllEven" checked> 올짝수 (짝6)</label>
+    <label class="chk"><input type="checkbox" id="xAllOdd" checked> 올홀수 (홀6)</label>
+    <label class="chk"><input type="checkbox" id="xOdd1" checked> 홀1 · 짝5</label>
+    <label class="chk"><input type="checkbox" id="xEven1" checked> 짝1 · 홀5</label>
+    <p class="muted">남는 홀짝 비율: 홀2·짝4, 홀3·짝3, 홀4·짝2</p>
+  </div>
+
+  <div class="card">
+    <div class="row">
+      <label for="n" style="margin:0">게임 수</label>
+      <select id="n" style="width:90px">
+        <option>1</option><option>3</option><option selected>5</option><option>10</option><option>20</option>
+      </select>
+      <button class="btn pri grow" id="go">번호 추출</button>
+    </div>
+  </div>
+
+  <div class="card" id="out" hidden>
+    <div class="row"><h2 class="grow" style="margin:0">추출 결과</h2>
+      <button class="btn sm" id="copy">복사</button><button class="btn sm" id="save">기록 저장</button></div>
+    <div id="games"></div>
+  </div>
+
+  <div class="card">
+    <h2>전체 조합 수</h2>
+    <table class="stat" id="stat"></table>
+    <p class="muted">조건을 바꾸면 다시 계산됩니다. 제외는 당첨 확률을 바꾸지 않으며(모든 조합 확률 동일), 흔치 않은 패턴을 피하는 용도입니다.</p>
+  </div>
+
+  <div class="card">
+    <div class="row"><h2 class="grow" style="margin:0">저장 기록</h2><button class="btn sm danger" id="clear">전체 삭제</button></div>
+    <div id="hist" class="muted">없음</div>
+  </div>
+</main>
+<div id="toast" hidden></div>
+<script>
+const $ = id => document.getElementById(id);
+const KEYS = ['xConsec','xAP','xMult','xAllEven','xAllOdd','xOdd1','xEven1'];
+const HKEY = 'lotto-history';
+
+// 저장된 제외 설정 복원
+try { const s = JSON.parse(localStorage.getItem('lotto-opts')); if (s) KEYS.forEach(k => { if (k in s) $(k).checked = s[k]; }); } catch {}
+const opts = () => Object.fromEntries(KEYS.map(k => [k, $(k).checked]));
+
+// 제외 사유 (없으면 null). nums는 오름차순 6개
+function reason(nums, o) {
+  const odd = nums.filter(x => x % 2).length;
+  if (o.xAllEven && odd === 0) return '올짝수';
+  if (o.xAllOdd && odd === 6) return '올홀수';
+  if (o.xOdd1 && odd === 1) return '홀1';
+  if (o.xEven1 && odd === 5) return '짝1';
+  const d = nums[1] - nums[0];
+  const ap = nums.every((x, i) => i === 0 || x - nums[i - 1] === d);
+  if (o.xConsec && ap && d === 1) return '올연번';
+  if (o.xAP && ap) return '같은 간격';
+  if (o.xMult) for (let k = 3; k <= 7; k++) if (nums.every(x => x % k === 0)) return k + '의 배수';
+  return null;
+}
+
+function rand(n) { // 암호학적 난수로 0..n-1
+  const a = new Uint32Array(1), lim = Math.floor(2 ** 32 / n) * n;
+  do crypto.getRandomValues(a); while (a[0] >= lim);
+  return a[0] % n;
+}
+function draw() {
+  const pool = Array.from({ length: 45 }, (_, i) => i + 1);
+  for (let i = 0; i < 6; i++) { const j = i + rand(45 - i); [pool[i], pool[j]] = [pool[j], pool[i]]; }
+  return pool.slice(0, 6).sort((a, b) => a - b);
+}
+function pick(o) { let s; do s = draw(); while (reason(s, o)); return s; }
+
+const cls = x => 'ball b' + Math.min(5, Math.ceil(x / 10));
+const balls = s => `<span class="balls">${s.map(x => `<span class="${cls(x)}">${x}</span>`).join('')}</span>`;
+const tag = s => { const o = s.filter(x => x % 2).length; return `홀${o}·짝${6 - o} · 합 ${s.reduce((a, b) => a + b, 0)}`; };
+let last = [];
+
+$('go').onclick = () => {
+  const o = opts(); localStorage.setItem('lotto-opts', JSON.stringify(o));
+  const seen = new Set(); last = [];
+  while (last.length < +$('n').value) { const s = pick(o), k = s.join(','); if (!seen.has(k)) { seen.add(k); last.push(s); } }
+  $('games').innerHTML = last.map((s, i) => `<div class="game"><span class="no">${'ABCDEFGHIJKLMNOPQRST'[i]}</span>${balls(s)}<span class="tag">${tag(s)}</span></div>`).join('');
+  $('out').hidden = false;
+};
+const text = () => last.map((s, i) => 'ABCDEFGHIJKLMNOPQRST'[i] + ': ' + s.join(' ')).join('\n');
+$('copy').onclick = () => navigator.clipboard.writeText(text()).then(() => toast('복사됨'), () => toast('복사 실패'));
+$('save').onclick = () => {
+  const h = JSON.parse(localStorage.getItem(HKEY) || '[]');
+  h.unshift({ at: new Date().toLocaleString('ko-KR'), games: last });
+  localStorage.setItem(HKEY, JSON.stringify(h.slice(0, 50))); renderHist(); toast('저장됨');
+};
+$('clear').onclick = () => { if (confirm('저장 기록을 모두 지울까요?')) { localStorage.removeItem(HKEY); renderHist(); } };
+function renderHist() {
+  const h = JSON.parse(localStorage.getItem(HKEY) || '[]');
+  $('hist').innerHTML = h.length ? h.map(r => `<div style="margin:8px 0"><div class="muted">${r.at}</div>${r.games.map(s => `<div style="margin:4px 0">${balls(s)}</div>`).join('')}</div>`).join('') : '없음';
+}
+function toast(m) { const t = $('toast'); t.textContent = m; t.hidden = false; clearTimeout(t._t); t._t = setTimeout(() => t.hidden = true, 1500); }
+
+// 전체 8,145,060 조합을 직접 세어 통계 표시
+function stats() {
+  const o = opts(), c = {}; let tot = 0, keep = 0;
+  const s = [0,0,0,0,0,0];
+  for (s[0] = 1; s[0] <= 40; s[0]++) for (s[1] = s[0]+1; s[1] <= 41; s[1]++) for (s[2] = s[1]+1; s[2] <= 42; s[2]++)
+  for (s[3] = s[2]+1; s[3] <= 43; s[3]++) for (s[4] = s[3]+1; s[4] <= 44; s[4]++) for (s[5] = s[4]+1; s[5] <= 45; s[5]++) {
+    tot++; const r = reason(s, o); if (r) { const k = r.includes('배수') ? '같은 수의 배수' : r; c[k] = (c[k] || 0) + 1; } else keep++;
+  }
+  const f = n => n.toLocaleString('ko-KR');
+  $('stat').innerHTML = `<tr><td>전체 조합</td><td>${f(tot)}</td></tr>` +
+    Object.entries(c).map(([k, v]) => `<tr><td>− ${k}</td><td>${f(v)}</td></tr>`).join('') +
+    `<tr><td><b>남는 조합</b></td><td><b>${f(keep)}</b> (${(keep / tot * 100).toFixed(1)}%)</td></tr>`;
+}
+KEYS.forEach(k => $(k).addEventListener('change', () => { localStorage.setItem('lotto-opts', JSON.stringify(opts())); setTimeout(stats); }));
+renderHist(); setTimeout(stats);
+</script>
+</body>
+</html>
