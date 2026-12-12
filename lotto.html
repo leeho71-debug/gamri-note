@@ -33,6 +33,8 @@
     <h2>제외 조건</h2>
     <label class="chk"><input type="checkbox" id="xWin1" checked> 과거 1등 당첨번호 6개와 똑같은 조합</label>
     <label class="chk"><input type="checkbox" id="xWin2" checked> 과거 2등 조합 (1등 번호 5개 + 보너스 번호)</label>
+    <label class="chk"><input type="checkbox" id="xSlip" checked> 용지 몰아찍기: 6칸이 상하좌우로 모두 붙은 덩어리 (예: 1·2·3·8·9·10, 1·8·15·22·29·36)</label>
+    <label class="chk"><input type="checkbox" id="xSlipDiag"> └ 대각선으로 붙은 것도 몰아찍기로 보기 (예: 1·9·10·18·19·27)</label>
     <label class="chk"><input type="checkbox" id="xConsec" checked> 올연번 (예: 2·3·4·5·6·7)</label>
     <label class="chk"><input type="checkbox" id="xRun5" checked> 5연번 포함 (예: 21·22·23·24·25)</label>
     <label class="chk"><input type="checkbox" id="xRun4" checked> 4연번 포함 (예: 21·22·23·24)</label>
@@ -89,7 +91,7 @@
 <script src="lotto-data.js"></script>
 <script>
 const $ = id => document.getElementById(id);
-const KEYS = ['xWin1','xWin2','xConsec','xRun5','xRun4','xRun3','xAP','xMult','xAllEven','xAllOdd','xOdd1','xEven1'];
+const KEYS = ['xWin1','xWin2','xSlip','xSlipDiag','xConsec','xRun5','xRun4','xRun3','xAP','xMult','xAllEven','xAllOdd','xOdd1','xEven1'];
 const HKEY = 'lotto-history';
 
 // 저장된 제외 설정 복원
@@ -115,6 +117,20 @@ function loadDraws() {
     DRAWS.slice(-3).reverse().map(r => `<div class="game"><span class="muted" style="width:52px">${r[0]}회</span>${balls(r.slice(1, 7))}<span class="muted">+</span><span class="balls"><span class="${cls(r[7])}">${r[7]}</span></span></div>`).join('');
 }
 
+// 로또 용지 배치: 한 줄에 7칸 (1~7 / 8~14 / … / 43~45)
+function slipCluster(nums, diag) {
+  const seen = [nums[0]], todo = [nums[0]];
+  while (todo.length) {
+    const a = todo.pop(), r = Math.floor((a - 1) / 7), c = (a - 1) % 7;
+    for (const b of nums) {
+      if (seen.includes(b)) continue;
+      const dr = Math.abs(Math.floor((b - 1) / 7) - r), dc = Math.abs((b - 1) % 7 - c);
+      if (dr + dc === 1 || (diag && dr === 1 && dc === 1)) { seen.push(b); todo.push(b); }
+    }
+  }
+  return seen.length === 6;
+}
+
 // 제외 사유 (없으면 null). nums는 오름차순 6개
 function reason(nums, o) {
   if (o.xWin1 || o.xWin2) { const k = key6(nums); if (o.xWin1 && WIN1.has(k)) return '과거 1등'; if (o.xWin2 && WIN2.has(k)) return '과거 2등'; }
@@ -130,6 +146,7 @@ function reason(nums, o) {
   for (let i = 1; i < 6; i++) { run = nums[i] - nums[i - 1] === 1 ? run + 1 : 1; if (run > max) max = run; }
   if (max >= 3 && max <= 5 && o['xRun' + max]) return max + '연번';
   if (o.xAP && ap) return '같은 간격';
+  if (o.xSlip && slipCluster(nums, o.xSlipDiag)) return '용지 몰아찍기';
   if (o.xMult) for (let k = 3; k <= 7; k++) if (nums.every(x => x % k === 0)) return k + '의 배수';
   return null;
 }
