@@ -56,6 +56,12 @@
     <label class="chk"><input type="checkbox" id="xAllOdd" checked> 올홀수 (홀6)</label>
     <label class="chk"><input type="checkbox" id="xOdd1" checked> 홀1 · 짝5</label>
     <label class="chk"><input type="checkbox" id="xEven1" checked> 짝1 · 홀5</label>
+    <h3>비서 추천 추가 제외</h3>
+    <label class="chk"><input type="checkbox" id="xHiLo" checked> 고저 6:0 · 5:1 (저 1~22, 고 23~45)</label>
+    <label class="chk"><input type="checkbox" id="xTail" checked> 끝수 같은 번호 3개 이상 (예: 3·13·23)</label>
+    <label class="chk"><input type="checkbox" id="xDecade" checked> 한 번호대에 4개 이상 (예: 30번대 31·33·35·38)</label>
+    <label class="chk"><input type="checkbox" id="xPrime" checked> 소수 0개 또는 4개 이상 (소수: 2·3·5·7·11·13·17·19·23·29·31·37·41·43)</label>
+    <label class="chk"><input type="checkbox" id="xAC" checked> AC값 6 이하 (번호 간 차이가 단조로운 조합)</label>
     <p class="muted">남는 홀짝 비율: 홀2·짝4, 홀3·짝3, 홀4·짝2</p>
   </div>
 
@@ -103,7 +109,7 @@
 <script>
 const $ = id => document.getElementById(id);
 const SUMS = ['sumA1','sumA2','sumB1','sumB2'];
-const KEYS = ['xSum','xWin1','xWin2','xHit5','xHit4','xHit3','xSlip','xSlipDiag','xConsec','xRun5','xRun4','xRun3','xAP','xMult','xAllEven','xAllOdd','xOdd1','xEven1'];
+const KEYS = ['xHiLo','xTail','xDecade','xPrime','xAC','xSum','xWin1','xWin2','xHit5','xHit4','xHit3','xSlip','xSlipDiag','xConsec','xRun5','xRun4','xRun3','xAP','xMult','xAllEven','xAllOdd','xOdd1','xEven1'];
 const HKEY = 'lotto-history';
 
 // 저장된 제외 설정 복원
@@ -158,6 +164,19 @@ function slipCluster(nums, diag) {
   return seen.length === 6;
 }
 
+const PRIME = new Set([2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43]);
+function extraReason(n, o) {
+  if (o.xHiLo) { const lo = n.filter(x => x <= 22).length; if (lo <= 1 || lo >= 5) return '고저 ' + lo + ':' + (6 - lo); }
+  if (o.xTail || o.xDecade) { const t = new Array(10).fill(0), d = new Array(5).fill(0);
+    for (const x of n) { t[x % 10]++; d[Math.floor((x - 1) / 10)]++; }
+    if (o.xTail && Math.max(...t) >= 3) return '끝수 3개+';
+    if (o.xDecade && Math.max(...d) >= 4) return '번호대 4개+'; }
+  if (o.xPrime) { const p = n.filter(x => PRIME.has(x)).length; if (p === 0 || p >= 4) return '소수 ' + p + '개'; }
+  if (o.xAC) { const diff = new Set(); for (let i = 0; i < 6; i++) for (let j = i + 1; j < 6; j++) diff.add(n[j] - n[i]);
+    if (diff.size - 5 <= 6) return 'AC값 ' + (diff.size - 5); }
+  return null;
+}
+
 // 제외 사유 (없으면 null). nums는 오름차순 6개
 function reason(nums, o) {
   if (o.xSum) { const t = nums[0] + nums[1] + nums[2] + nums[3] + nums[4] + nums[5];
@@ -176,6 +195,7 @@ function reason(nums, o) {
   if (max >= 3 && max <= 5 && o['xRun' + max]) return max + '연번';
   if (o.xAP && ap) return '같은 간격';
   if (o.xSlip && slipCluster(nums, o.xSlipDiag)) return '용지 몰아찍기';
+  const ex = extraReason(nums, o); if (ex) return ex;
   if (o.xHit3 || o.xHit4 || o.xHit5) { const h = hitCount(nums, o); if (h) return '1등 번호 ' + h + '개 같음'; }
   if (o.xMult) for (let k = 3; k <= 7; k++) if (nums.every(x => x % k === 0)) return k + '의 배수';
   return null;
@@ -227,7 +247,7 @@ function stats() {
   const s = [0,0,0,0,0,0];
   for (s[0] = 1; s[0] <= 40; s[0]++) for (s[1] = s[0]+1; s[1] <= 41; s[1]++) for (s[2] = s[1]+1; s[2] <= 42; s[2]++)
   for (s[3] = s[2]+1; s[3] <= 43; s[3]++) for (s[4] = s[3]+1; s[4] <= 44; s[4]++) for (s[5] = s[4]+1; s[5] <= 45; s[5]++) {
-    tot++; const r = reason(s, o); if (r) { const k = r.includes('배수') ? '같은 수의 배수' : r; c[k] = (c[k] || 0) + 1; } else keep++;
+    tot++; const r = reason(s, o); if (r) { const k = r.includes('배수') ? '같은 수의 배수' : r.startsWith('고저') ? '고저 6:0·5:1' : r.startsWith('소수') ? '소수 0개·4개+' : r.startsWith('AC') ? 'AC값 6 이하' : r; c[k] = (c[k] || 0) + 1; } else keep++;
   }
   const f = n => n.toLocaleString('ko-KR');
   $('stat').innerHTML = `<tr><td>전체 조합</td><td>${f(tot)}</td></tr>` +
