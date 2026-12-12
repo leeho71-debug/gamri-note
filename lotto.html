@@ -20,6 +20,16 @@
   .chk { display: flex; gap: 10px; align-items: center; padding: 8px 0; color: var(--text); font-size: 15px; margin: 0; }
   .chk input { width: 20px; height: 20px; flex: none; }
   #lastDraw .ball { width: 31px; height: 31px; font-size: 13px; } #lastDraw .game { flex-wrap: nowrap; gap: 5px; }
+  .ball.miss { opacity: .25; }
+  .ball.hit { box-shadow: 0 0 0 3px #fff, 0 0 0 5px #c62828; }
+  .ball.bon { box-shadow: 0 0 0 3px #fff, 0 0 0 5px #f2b600; }
+  #hist .ball, #score .ball { width: 32px; height: 32px; font-size: 13px; }
+  .bingo { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; margin: 8px 0; }
+  .bingo .head { display: flex; align-items: center; gap: 6px; }
+  .bingo .gl { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 7px 0; border-top: 1px dashed var(--line); }
+  .bingo .gl .lb { width: 100%; font-size: 13px; color: var(--sub); }
+  .rank { font-weight: 700; color: var(--bad); }
+  .score td { padding: 4px 6px; font-size: 14px; border-bottom: 1px solid var(--line); } .score { border-collapse: collapse; width: 100%; }
   .stat td { padding: 4px 8px; } .stat td:last-child { text-align: right; font-variant-numeric: tabular-nums; }
 </style>
 </head>
@@ -77,7 +87,7 @@
 
   <div class="card" id="out" hidden>
     <div class="row"><h2 class="grow" style="margin:0">추출 결과</h2>
-      <button class="btn sm" id="copy">복사</button><button class="btn sm" id="save">기록 저장</button></div>
+      <button class="btn sm" id="copy">복사</button><button class="btn sm" id="save">빙고판에 저장</button></div>
     <div id="games"></div>
   </div>
 
@@ -100,7 +110,17 @@
   </div>
 
   <div class="card">
-    <div class="row"><h2 class="grow" style="margin:0">저장 기록</h2><button class="btn sm danger" id="clear">전체 삭제</button></div>
+    <div class="row"><h2 class="grow" style="margin:0">🎯 빙고 체크</h2><button class="btn sm danger" id="clear">전체 삭제</button></div>
+    <p class="muted" style="margin:6px 0">저장한 게임은 해당 회차 당첨번호가 들어오면 맞힌 번호에 자동으로 동그라미가 쳐집니다.</p>
+    <details id="manual"><summary class="muted">게임 직접 입력해서 저장</summary>
+      <div class="row" style="margin-top:8px"><span class="muted">회차</span><input id="mRound" type="number" inputmode="numeric" style="width:90px">
+        <button class="btn sm" id="mPreset">비서 1254회 5게임 채우기</button></div>
+      <textarea id="mGames" style="margin-top:8px" placeholder="한 줄에 한 게임: 번호 6개 + 이름(선택)&#10;예) 8 12 16 21 31 33 핫번호파"></textarea>
+      <button class="btn pri block" id="mSave" style="margin-top:8px">저장</button>
+    </details>
+    <h3>성적표</h3>
+    <div id="score" class="muted">아직 추첨 결과가 나온 게임이 없습니다.</div>
+    <h3>회차별 빙고판</h3>
     <div id="hist" class="muted">없음</div>
   </div>
 </main>
@@ -228,15 +248,56 @@ $('go').onclick = () => {
 };
 const text = () => last.map((s, i) => 'ABCDEFGHIJKLMNOPQRST'[i] + ': ' + s.join(' ')).join('\n');
 $('copy').onclick = () => navigator.clipboard.writeText(text()).then(() => toast('복사됨'), () => toast('복사 실패'));
-$('save').onclick = () => {
-  const h = JSON.parse(localStorage.getItem(HKEY) || '[]');
-  h.unshift({ at: new Date().toLocaleString('ko-KR'), games: last });
-  localStorage.setItem(HKEY, JSON.stringify(h.slice(0, 50))); renderHist(); toast('저장됨');
+// ── 빙고 체크: 저장 형식 { id, round, at, games: [{ n: [6개], label }] }
+const nextRound = () => DRAWS[DRAWS.length - 1][0] + 1;
+function getHist() { // 예전 형식(games가 번호 배열)도 읽기
+  return JSON.parse(localStorage.getItem(HKEY) || '[]').map((r, i) => ({ id: r.id || 'old' + i, round: r.round || null, at: r.at,
+    games: r.games.map(g => Array.isArray(g) ? { n: g, label: '' } : g) }));
+}
+function putHist(h) { localStorage.setItem(HKEY, JSON.stringify(h.slice(0, 200))); renderHist(); }
+function addEntry(round, games) { const h = getHist(); h.unshift({ id: Date.now().toString(36), round, at: new Date().toLocaleString('ko-KR'), games }); putHist(h); }
+$('save').onclick = () => { const r = nextRound(); addEntry(r, last.map((n, i) => ({ n, label: '자동 추출' }))); toast(r + '회 빙고판에 저장됨'); };
+$('clear').onclick = () => { if (confirm('저장한 빙고판을 모두 지울까요?')) { localStorage.removeItem(HKEY); renderHist(); } };
+$('mPreset').onclick = () => { $('mRound').value = 1254; $('mGames').value =
+  '8 12 16 21 31 33 핫번호파\n2 3 15 30 33 36 쿨번호파\n5 17 22 28 44 45 균형형\n7 9 20 21 27 32 이월수형\n6 10 15 25 31 39 쿨+이월형'; };
+$('mSave').onclick = () => {
+  const round = +$('mRound').value, games = [], bad = [];
+  $('mGames').value.split('\n').map(l => l.trim()).filter(Boolean).forEach((l, i) => {
+    const n = (l.match(/\d+/g) || []).slice(0, 6).map(Number), label = l.replace(/^[\s\d,.·\/-]+/, '').trim();
+    if (n.length === 6 && new Set(n).size === 6 && n.every(x => x >= 1 && x <= 45)) games.push({ n: n.sort((a, b) => a - b), label }); else bad.push(i + 1);
+  });
+  if (!round) return toast('회차를 넣어 주세요');
+  if (bad.length || !games.length) return toast((bad.length ? bad.join(', ') + '번째 줄' : '게임') + '을 확인해 주세요 (서로 다른 1~45 번호 6개)');
+  addEntry(round, games); $('mGames').value = ''; $('manual').open = false; toast(round + '회 ' + games.length + '게임 저장됨');
 };
-$('clear').onclick = () => { if (confirm('저장 기록을 모두 지울까요?')) { localStorage.removeItem(HKEY); renderHist(); } };
+function judge(n, d) { // d = [회차, 6개, 보너스]
+  const win = d.slice(1, 7), hit = n.filter(x => win.includes(x)).length, bon = n.includes(d[7]);
+  const rank = hit === 6 ? 1 : hit === 5 && bon ? 2 : hit === 5 ? 3 : hit === 4 ? 4 : hit === 3 ? 5 : 0;
+  return { hit, bon, rank };
+}
+function bingoBalls(n, d) {
+  return `<span class="balls">${n.map(x => `<span class="${cls(x)}${d ? (d.slice(1, 7).includes(x) ? ' hit' : x === d[7] ? ' bon' : ' miss') : ''}">${x}</span>`).join('')}</span>`;
+}
 function renderHist() {
-  const h = JSON.parse(localStorage.getItem(HKEY) || '[]');
-  $('hist').innerHTML = h.length ? h.map(r => `<div style="margin:8px 0"><div class="muted">${r.at}</div>${r.games.map(s => `<div style="margin:4px 0">${balls(s)}</div>`).join('')}</div>`).join('') : '없음';
+  const h = getHist(), byNo = new Map(DRAWS.map(d => [d[0], d])), board = new Map();
+  $('hist').innerHTML = h.length ? h.map(e => {
+    const d = e.round && byNo.get(e.round);
+    return `<div class="bingo"><div class="head"><b>${e.round ? e.round + '회' : '회차 미지정'}</b>
+      <span class="muted grow">${d ? '당첨 ' + d.slice(1, 7).join(' ') + ' + ' + d[7] : e.round ? '추첨 전' : ''}</span>
+      <button class="btn sm" data-del="${e.id}" aria-label="삭제">✕</button></div>
+      ${e.games.map((g, i) => {
+        let res = '';
+        if (d) { const j = judge(g.n, d); res = `<span>${j.hit}개 맞힘${j.bon ? ' + 보너스' : ''}</span>${j.rank ? ` <span class="rank">${j.rank}등!</span>` : ''}`;
+          const k = g.label || '이름 없음', b = board.get(k) || { games: 0, hits: 0, best: 0, wins: 0 };
+          b.games++; b.hits += j.hit; if (j.hit > b.best) b.best = j.hit; if (j.rank) b.wins++; board.set(k, b); }
+        return `<div class="gl"><span class="lb">${'ABCDEFGHIJKLMNOPQRST'[i] || i + 1}${g.label ? ' · ' + g.label.replace(/[<>&]/g, '') : ''}</span>${bingoBalls(g.n, d)}<span class="muted">${res}</span></div>`;
+      }).join('')}</div>`;
+  }).join('') : '없음';
+  $('hist').querySelectorAll('[data-del]').forEach(b => b.onclick = () => { if (confirm('이 빙고판을 지울까요?')) putHist(getHist().filter(e => e.id !== b.dataset.del)); });
+  $('score').innerHTML = board.size ? `<table class="score"><tr class="muted"><td>이름</td><td>게임</td><td>평균 맞힘</td><td>최고</td><td>5등 이상</td></tr>` +
+    [...board].sort((a, b) => b[1].hits / b[1].games - a[1].hits / a[1].games).map(([k, b], i) =>
+      `<tr><td>${i === 0 ? '🏆 ' : ''}${k.replace(/[<>&]/g, '')}</td><td>${b.games}</td><td>${(b.hits / b.games).toFixed(2)}개</td><td>${b.best}개</td><td>${b.wins}번</td></tr>`).join('') + '</table>'
+    : '아직 추첨 결과가 나온 게임이 없습니다.';
 }
 function toast(m) { const t = $('toast'); t.textContent = m; t.hidden = false; clearTimeout(t._t); t._t = setTimeout(() => t.hidden = true, 1500); }
 
@@ -260,9 +321,9 @@ $('addBtn').onclick = () => {
   const n = v.slice(0, 6).sort((a, b) => a - b);
   if (!no || v.length !== 7 || new Set(v).size !== 7 || v.some(x => x < 1 || x > 45)) return toast('회차와 서로 다른 번호 7개(1~45)를 넣어 주세요');
   const e = extra().filter(r => r[0] !== no); e.push([no, ...n, v[6]]); localStorage.setItem(EKEY, JSON.stringify(e));
-  $('addNo').value = $('addNums').value = ''; loadDraws(); recalc(); toast(no + '회 추가됨');
+  $('addNo').value = $('addNums').value = ''; loadDraws(); renderHist(); recalc(); toast(no + '회 추가됨');
 };
-loadDraws(); renderHist(); recalc();
+loadDraws(); $('mRound').value = nextRound(); renderHist(); recalc();
 </script>
 </body>
 </html>
