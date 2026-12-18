@@ -32,6 +32,7 @@
   .grid45 span { text-align: center; padding: 6px 0; border-radius: 6px; font-size: 13px; background: #eef1f5; color: #9aa4b1; }
   .grid45 span.u1 { background: #dbe8f6; color: var(--pri); font-weight: 600; }
   .grid45 span.u2 { background: #b9d3ef; color: var(--pri); font-weight: 700; }
+  .grid45 span.win { color: #c62828; font-weight: 800; text-decoration: underline; }
   .grid45 span.new { background: #ffe0b2; color: #e65100; font-weight: 700; }
 </style>
 </head>
@@ -41,6 +42,7 @@
   <h1 id="title">이번 주 비서 게임</h1>
 </header>
 <main>
+  <div class="tabs" id="weeks"></div>
   <div class="card">
     <div class="row"><h2 class="grow" style="margin:0" id="head"></h2><button class="btn sm" id="save">빙고판에 저장</button></div>
     <p class="muted" id="status" style="margin:6px 0"></p>
@@ -54,47 +56,77 @@
 
   <div class="card">
     <h2>분석 결과</h2>
-    <div class="note"><b>1) 제외 조건</b>8게임 모두 통과. 홀짝 · 연번 · 합계 · 소수 · 고저 · 끝수 · 번호대 · AC값 · 용지 몰아찍기 · 과거 1·2등 · 직전 회차 3개 이상 겹침을 앱으로 확인했습니다. 조건 때문에 고칠 게임은 없었습니다.</div>
-    <div class="note"><b>2) 게임끼리 겹침</b>기준은 "두 게임이 같이 쓰는 번호 최대 1개"입니다. 교체 전에는 모두 Codex C가 낀 세 곳이 기준을 넘었습니다.</div>
-    <table class="t">
-      <tr><th>겹치는 두 게임</th><th>같은 번호</th></tr>
-      <tr><td>비서A(핫) × Codex C</td><td>8, 16, 33 → <b>3개</b></td></tr>
-      <tr><td>비서B(쿨) × Codex C</td><td>2, 33 → 2개</td></tr>
-      <tr><td>Codex A × Codex C</td><td>2, 16 → 2개</td></tr>
-    </table>
-    <div class="note"><b>3) 결정</b>7게임 유지, Codex C 1게임만 교체했습니다. 새 게임은 그동안 비어 있던 번호 5개(1·18·26·34·42)를 쓰고, 1위 핫번호 18이 들어갑니다.</div>
+    <div id="notes"></div>
     <table class="t" id="summary"></table>
     <h3>1~45 사용 현황 (용지 배치)</h3>
     <div class="grid45" id="grid"></div>
-    <p class="muted">연한 파랑 1게임 · 진한 파랑 2게임 이상 · 주황 교체로 새로 들어온 번호 · 회색 미사용</p>
+    <p class="muted">연한 파랑 1게임 · 진한 파랑 2게임 이상 · 주황 교체로 새로 들어온 번호 · 회색 미사용 · 빨간 글씨 당첨번호</p>
   </div>
 
   <div class="card">
     <h2>비서들 의견</h2>
-    <div class="note"><b>🔥 핫번호파 비서</b>교체로 1위 핫번호 18이 드디어 들어왔습니다. 비서A(16)와 Codex A(16)도 2위 핫번호를 품고 있어 만족합니다.</div>
-    <div class="note"><b>❄️ 쿨번호파 비서</b>3·30(최근 20회 미출현), 17(27회째 휴식)이 그대로 남아 있어 좋습니다. 교체 게임의 26도 최근 20회에 1번만 나온 쿨번호입니다.</div>
-    <div class="note"><b>📊 통계 담당 비서</b>교체해도 게임마다 1등 확률은 1/8,145,060로 같습니다. 대신 8게임이 1~45를 더 넓게 덮어, 빙고처럼 "내 번호 중 몇 개가 나왔나"를 보는 재미가 커집니다.</div>
+    <div id="opinions"></div>
   </div>
 </main>
 <div id="toast" hidden></div>
 <script src="lotto-data.js"></script>
 <script>
-// ── 이번 주 게임 정의 (다음 주에는 이 부분만 바꾸면 됩니다)
-const WEEK = {
-  round: 1254,
-  picks: [
-    { team: '비서', label: '핫번호파', n: [8, 12, 16, 21, 31, 33] },
-    { team: '비서', label: '쿨번호파', n: [2, 3, 15, 30, 33, 36] },
-    { team: '비서', label: '균형형', n: [5, 17, 22, 28, 44, 45] },
-    { team: '비서', label: '이월수형', n: [7, 9, 20, 21, 27, 32] },
-    { team: '비서', label: '쿨+이월형', n: [6, 10, 15, 25, 31, 39] },
-    { team: 'Codex', label: 'Codex A', n: [2, 7, 16, 19, 24, 44] },
-    { team: 'Codex', label: 'Codex B', n: [7, 8, 13, 36, 38, 41] },
-    { team: 'Codex', label: 'Codex C(교체)', n: [1, 18, 26, 31, 34, 42], was: [2, 8, 16, 32, 33, 35] },
-  ],
-};
+// ── 회차별 게임 정의 (새 회차는 맨 위에 하나 추가하면 됩니다)
+const WEEKS = [
+  {
+    round: 1255,
+    picks: [
+      { team: '비서', label: '핫번호파', n: [13, 20, 25, 28, 38, 42] },
+      { team: '비서', label: '핫번호파 2', n: [7, 18, 28, 31, 34, 39] },
+      { team: '비서', label: '쿨번호파', n: [1, 9, 14, 26, 35, 37] },
+      { team: '비서', label: '쿨번호파 2', n: [3, 12, 22, 27, 29, 37] },
+      { team: '비서', label: '균형형', n: [8, 15, 19, 24, 43, 44] },
+      { team: '비서', label: '이월수형', n: [4, 17, 18, 33, 41, 42] },
+      { team: '비서', label: '통계 담당 1', n: [6, 9, 17, 30, 31, 40] },
+      { team: '비서', label: '통계 담당 2', n: [5, 8, 27, 36, 41, 45] },
+    ],
+    notes: `
+      <div class="note"><b>1) 1254회 돌아보기</b>당첨번호 24·33·36·39·41·43 + 보너스 23. 구입한 10게임 중 최고는 2개 맞힘(쿨번호파, Codex B, 추가 E)이고 당첨은 없었습니다.
+        이 1등 조합은 합계 216(181~220 제외 범위)과 고저 0:6(낮은 번호 0개) 때문에 <strong>우리 필터로는 제외됐을 조합</strong>입니다. 필터가 실제 1등을 버릴 수 있다는 것을 보여 준 회차입니다.</div>
+      <div class="note"><b>2) 핫·쿨 번호 (최근 20회: 1235~1254회)</b>🔥 핫: 18(7회), 16(6회), 23·38·13(5회), 24·43·32·28·11·34·42(4회)<br>
+        ❄️ 쿨: 17(0회·28회째 휴식), 30(0회·26회째), 3(0회·24회째), 15·37·26·8·35(1회)</div>
+      <div class="note"><b>3) 8게임 구성 기준</b>앱의 제외 조건을 모두 통과하고, 1254회 번호와는 3개 이상 겹치지 않습니다. 합계 110~170, 4개 번호대 이상, 게임끼리 같이 쓰는 번호는 최대 1개입니다.
+        역할을 나눠 핫 중심 2게임, 쿨 중심 2게임, 핫2·쿨2 균형 1게임, 1254회 번호 2개를 넣은 이월수 1게임, 조건만 지킨 무작위 2게임으로 구성했습니다.</div>`,
+    opinions: `
+      <div class="note"><b>🔥 핫번호파 비서</b>1254회에는 핫번호 24·43이 나왔습니다. 이번에는 13·28·38·42(핫번호파), 18·28·34(핫번호파 2)로 흐름을 이어 갑니다.</div>
+      <div class="note"><b>❄️ 쿨번호파 비서</b>17·30·3은 아직도 잠자고 있습니다. 쿨번호파 두 게임에 26·35·37과 3·37을 넣었고, 통계 담당 게임에도 17·30이 들어가 든든합니다.</div>
+      <div class="note"><b>🔁 이월수 담당</b>1254회 번호 중 33·41을 다시 넣었습니다. 균형형에도 24·43이 들어 있어 이월수가 나오면 두 게임이 함께 반응합니다.</div>
+      <div class="note"><b>📊 통계 담당 비서</b>1254회 1등은 우리 필터가 버렸을 조합이었습니다. 필터는 놀이 규칙일 뿐이고, 8게임 모두 확률은 1/8,145,060로 같습니다. 그래도 8게임에 38개 번호를 고르게 깔아 빙고 맛은 지난주보다 좋아졌습니다.</div>`,
+  },
+  {
+    round: 1254,
+    picks: [
+      { team: '비서', label: '핫번호파', n: [8, 12, 16, 21, 31, 33] },
+      { team: '비서', label: '쿨번호파', n: [2, 3, 15, 30, 33, 36] },
+      { team: '비서', label: '균형형', n: [5, 17, 22, 28, 44, 45] },
+      { team: '비서', label: '이월수형', n: [7, 9, 20, 21, 27, 32] },
+      { team: '비서', label: '쿨+이월형', n: [6, 10, 15, 25, 31, 39] },
+      { team: 'Codex', label: 'Codex A', n: [2, 7, 16, 19, 24, 44] },
+      { team: 'Codex', label: 'Codex B', n: [7, 8, 13, 36, 38, 41] },
+      { team: 'Codex', label: 'Codex C(교체)', n: [1, 18, 26, 31, 34, 42], was: [2, 8, 16, 32, 33, 35] },
+      { team: '추가', label: '추가 D (용지 2장째)', n: [5, 9, 20, 25, 32, 38] },
+      { team: '추가', label: '추가 E (용지 2장째)', n: [5, 10, 13, 18, 24, 43] },
+    ],
+    notes: `
+      <div class="note"><b>결과</b>당첨번호 24·33·36·39·41·43 + 보너스 23. 10게임 중 2개 맞힘 3게임(쿨번호파, Codex B, 추가 E), 1개 맞힘 3게임, 0개 4게임. 당첨 없음.</div>
+      <div class="note"><b>번호대</b>1등은 낮은 번호(1~22)가 하나도 없고 30번대 3개·40번대 2개로 높은 쪽에 몰렸습니다. 우리 게임은 번호대를 고르게 나눠서 맞힌 번호가 흩어졌습니다.</div>
+      <div class="note"><b>구성 당시 판단</b>8게임 모두 제외 조건 통과. Codex C가 다른 게임과 번호를 2~3개 같이 써서 1·18·26·31·34·42로 교체했습니다.</div>`,
+    opinions: `
+      <div class="note"><b>📊 통계 담당 비서</b>1등 조합은 합계 216, 고저 0:6이라 우리 필터에서 제외됐을 번호입니다. 필터와 당첨은 상관이 없다는 것을 실제로 보여 줬습니다.</div>`,
+  },
+];
+const params = new URLSearchParams(location.search);
+const WEEK = WEEKS.find(w => w.round === +params.get('r')) || WEEKS[0];
 
 const $ = id => document.getElementById(id);
+$('weeks').innerHTML = WEEKS.map(w => `<button class="${w === WEEK ? 'on' : ''}" onclick="location.search='?r=${w.round}'">${w.round}회</button>`).join('');
+$('notes').innerHTML = WEEK.notes || '';
+$('opinions').innerHTML = WEEK.opinions || '';
 const cls = x => 'ball b' + Math.min(5, Math.ceil(x / 10));
 const esc = s => String(s).replace(/[<>&"]/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[c]));
 function toast(m) { const t = $('toast'); t.textContent = m; t.hidden = false; clearTimeout(t._t); t._t = setTimeout(() => t.hidden = true, 1600); }
@@ -112,7 +144,7 @@ const balls = (n, mark) => `<span class="balls">${n.map(x => `<span class="${cls
 
 document.title = WEEK.round + '회 비서 게임';
 $('title').textContent = WEEK.round + '회 비서 게임';
-$('head').textContent = WEEK.round + '회 최종 ' + WEEK.picks.length + '게임';
+$('head').textContent = WEEK.round + '회 ' + WEEK.picks.length + '게임';
 $('status').innerHTML = draw
   ? `당첨번호 <b>${draw.slice(1, 7).join(' ')}</b> + 보너스 <b>${draw[7]}</b> · 빨간 테두리 맞힘, 노란 테두리 보너스`
   : `추첨 전입니다. 결과가 나오면 로또 화면의 "새 회차 직접 추가"에 ${WEEK.round}회 번호를 넣으세요. 여기서 자동으로 채점됩니다.`;
@@ -129,7 +161,7 @@ $('picks').innerHTML = WEEK.picks.map((p, i) => {
   }
   const sum = p.n.reduce((a, b) => a + b, 0), odd = p.n.filter(x => x % 2).length;
   return `<div class="pick"><div class="top"><b>${i + 1}</b><span>${esc(p.label)}</span>
-      <span class="badge${p.was ? ' chg' : ''}">${p.was ? '변경' : '유지'}</span>
+      ${WEEK.picks.some(q => q.was) ? `<span class="badge${p.was ? ' chg' : ''}">${p.was ? '변경' : '유지'}</span>` : ''}
       <span class="muted" style="margin-left:auto">합 ${sum} · 홀${odd}짝${6 - odd}</span></div>
     ${balls(p.n, mark)}
     ${p.was ? `<div class="res"><span>교체 전 번호 (점선은 다른 게임과 겹친 번호)</span>${balls(p.was, x => WEEK.picks.some((q, k) => k !== i && q.n.includes(x)) ? ' dup' : '')}</div>` : ''}
@@ -151,16 +183,21 @@ function stats(list) {
   return { maxShare, cover: new Set(list.flat()).size };
 }
 const before = stats(WEEK.picks.map(p => p.was || p.n)), after = stats(WEEK.picks.map(p => p.n));
-$('summary').innerHTML = `<tr><th>항목</th><th>교체 전</th><th>교체 후</th></tr>
+const changed = WEEK.picks.some(p => p.was), G = WEEK.picks.length;
+$('summary').innerHTML = changed ? `<tr><th>항목</th><th>교체 전</th><th>교체 후</th></tr>
   <tr><td>바꾼 게임</td><td class="n">—</td><td class="n">${WEEK.picks.filter(p => p.was).length}개</td></tr>
   <tr><td>게임끼리 같이 쓰는 번호 (최대)</td><td class="n">${before.maxShare}개</td><td class="n"><b>${after.maxShare}개</b></td></tr>
-  <tr><td>8게임에 쓰인 서로 다른 번호</td><td class="n">${before.cover}개</td><td class="n"><b>${after.cover}개</b> / 45</td></tr>`;
+  <tr><td>${G}게임에 쓰인 서로 다른 번호</td><td class="n">${before.cover}개</td><td class="n"><b>${after.cover}개</b> / 45</td></tr>`
+  : `<tr><th>항목</th><th>값</th></tr>
+  <tr><td>게임끼리 같이 쓰는 번호 (최대)</td><td class="n"><b>${after.maxShare}개</b></td></tr>
+  <tr><td>${G}게임에 쓰인 서로 다른 번호</td><td class="n"><b>${after.cover}개</b> / 45</td></tr>`;
 
 const count = new Map(), oldSet = new Set(WEEK.picks.flatMap(p => p.was || p.n));
 WEEK.picks.forEach(p => p.n.forEach(x => count.set(x, (count.get(x) || 0) + 1)));
 $('grid').innerHTML = Array.from({ length: 45 }, (_, i) => i + 1).map(x => {
   const c = count.get(x) || 0;
-  return `<span class="${!c ? '' : !oldSet.has(x) ? 'new' : c > 1 ? 'u2' : 'u1'}">${x}</span>`;
+  const w = draw && draw.slice(1, 7).includes(x) ? ' win' : '';
+  return `<span class="${!c ? '' : !oldSet.has(x) ? 'new' : c > 1 ? 'u2' : 'u1'}${w}">${x}</span>`;
 }).join('');
 
 // 로또 화면의 빙고 체크(lotto-history)에 같은 형식으로 저장
