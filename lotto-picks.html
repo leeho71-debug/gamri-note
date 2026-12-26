@@ -28,6 +28,16 @@
   table.t td.n { text-align: right; font-variant-numeric: tabular-nums; }
   .note { background: #f7f9fc; border-left: 4px solid var(--pri2); padding: 10px 12px; border-radius: 6px; margin: 8px 0; font-size: 15px; }
   .note b { display: block; margin-bottom: 4px; }
+  .slip { background: #fff5f7; border: 1px solid #f3c1cc; border-radius: 10px; padding: 10px 8px; margin: 8px 0; overflow-x: auto; }
+  .slip .st { font-weight: 800; color: #d6336c; margin: 0 0 6px 2px; font-size: 14px; }
+  .slip .games { display: flex; flex-wrap: wrap; gap: 10px 8px; }
+  .slip .g { flex: 0 0 116px; }
+  .slip .gh { text-align: center; font-weight: 800; color: #d6336c; font-size: 13px; margin-bottom: 3px; }
+  .slip .gl2 { text-align: center; font-size: 11px; color: var(--sub); margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .slip .cells { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
+  .slip .cells span { font-size: 9px; line-height: 15px; text-align: center; color: #d6336c; border: 1px solid #f0a3b6; border-radius: 2px; background: #fff; }
+  .slip .cells span.m { background: #111; color: #111; border-color: #111; }
+  .slip .cells span.e { visibility: hidden; }
   .grid45 { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; max-width: 360px; }
   .grid45 span { text-align: center; padding: 6px 0; border-radius: 6px; font-size: 13px; background: #eef1f5; color: #9aa4b1; }
   .grid45 span.u1 { background: #dbe8f6; color: var(--pri); font-weight: 600; }
@@ -47,6 +57,12 @@
     <div class="row"><h2 class="grow" style="margin:0" id="head"></h2><button class="btn sm" id="save">빙고판에 저장</button></div>
     <p class="muted" id="status" style="margin:6px 0"></p>
     <div id="picks"></div>
+  </div>
+
+  <div class="card">
+    <h2>🎫 로또 용지로 보기</h2>
+    <p class="muted" style="margin:4px 0 8px">용지 1장에 5게임(A~E). 까맣게 칠한 칸이 마킹할 번호입니다.</p>
+    <div id="slips"></div>
   </div>
 
   <div class="card" id="scoreCard" hidden>
@@ -202,6 +218,15 @@ if (draw) {
     [...team].sort((a, b) => b[1].hits / b[1].games - a[1].hits / a[1].games).map(([k, t], i, arr) =>
       `<tr><td>${i === 0 && (arr.length < 2 || t.hits / t.games > arr[1][1].hits / arr[1][1].games) ? '🏆 ' : ''}${esc(k)}</td><td class="n">${t.games}</td><td class="n">${(t.hits / t.games).toFixed(2)}개</td><td class="n">${t.best}개</td><td class="n">${t.wins}번</td></tr>`).join('');
 }
+
+// 로또 용지 (한 장 5게임)
+const slips = [];
+for (let i = 0; i < WEEK.picks.length; i += 5) slips.push(WEEK.picks.slice(i, i + 5));
+$('slips').innerHTML = slips.map((sl, k) => `<div class="slip"><div class="st">Lotto 6/45 · 제 ${WEEK.round} 회 · ${k + 1}장째</div><div class="games">${
+  'ABCDE'.split('').slice(0, sl.length).map((L, j) => { const p = sl[j];
+    return `<div class="g"><div class="gh">${L}</div><div class="cells">${Array.from({ length: 49 }, (_, c) => c + 1)
+      .map(x => x > 45 ? '<span class="e"></span>' : `<span class="${p && p.n.includes(x) ? 'm' : ''}">${x}</span>`).join('')}</div>
+      <div class="gl2">${p ? esc(p.label.replace(/^.*· /, '')) : '미사용'}</div></div>`; }).join('')}</div></div>`).join('');
 
 // 교체 전후 비교 수치
 function stats(list) {

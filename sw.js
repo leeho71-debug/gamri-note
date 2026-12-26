@@ -1,4 +1,4 @@
-const CACHE = 'gamri-v15';
+const CACHE = 'gamri-v16';
 const ASSETS = ['./', './index.html', './styles.css', './app.js', './db.js', './templates.js', './laws.js', './lotto.html', './lotto-data.js', './lotto-picks.html', './manifest.json', './icons/icon-192.png', './icons/icon-512.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));
